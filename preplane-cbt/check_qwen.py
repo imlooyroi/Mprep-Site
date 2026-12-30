@@ -1,4 +1,4 @@
-"""After reviewing your solution and saving it as weak_topics.py, run this file."""
+"""Grade the installed task 1 or an older, manually reviewed weak_topics.py."""
 import copy
 import random
 import sys
@@ -6,9 +6,15 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 
-if not (Path(__file__).resolve().parent/'weak_topics.py').is_file():
-    sys.exit("Read your draft first. Save only reviewed Python as weak_topics.py beside this file.")
-from weak_topics import weak_topics
+from buildkit import runtime
+
+if runtime.load(1):
+    def weak_topics(events,limit=3):
+        return [tuple(row) for row in runtime.invoke(1,[events,limit])]
+elif (Path(__file__).resolve().parent/'weak_topics.py').is_file():
+    from weak_topics import weak_topics
+else:
+    sys.exit('Install the first feature with python3 qwen.py 1 --apply first.')
 
 
 def group(start,subject,topic,answers):

@@ -1,4 +1,4 @@
-"""Print a focused engineering task, or ask the local Ollama server for a draft."""
+"""Generate and apply tested CBT features, or ask for a single draft."""
 import argparse
 from datetime import datetime
 import http.client
@@ -60,10 +60,10 @@ def select_model(names, requested=None):
     raise ValueError('Choose a local model with --model NAME. Installed models: '+', '.join(names))
 
 
-def ask(task, model, context):
+def ask(task, model, context, *, system=SYSTEM, seed=42):
     request=dict(model=model,stream=False,keep_alive='2m',
-                 messages=[dict(role='system',content=SYSTEM),dict(role='user',content=task.strip())],
-                 options=dict(num_ctx=context,num_predict=context-640,temperature=0.15,seed=42))
+                 messages=[dict(role='system',content=system),dict(role='user',content=task.strip())],
+                 options=dict(num_ctx=context,num_predict=context-640,temperature=0.15,seed=seed))
     if model.casefold().startswith('qwen3.5:'):
         request['think']=False
     conn=http.client.HTTPConnection('127.0.0.1',11434,timeout=900)
@@ -91,10 +91,44 @@ def main():
     bank=tasks()
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('task',nargs='?',type=int,choices=range(1,len(bank)+1))
-    parser.add_argument('--ask',action='store_true',help='Send only this task to Ollama at 127.0.0.1:11434')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--ask',action='store_true',help='Save one Markdown draft only')
+    mode.add_argument('--all',action='store_true',help='Generate, test and install tasks 1–24 in order. Resume on rerun.')
+    mode.add_argument('--apply',action='store_true',help='Generate, test and install one numbered task, including a replacement')
+    mode.add_argument('--status',action='store_true',help='Show local feature files')
+    mode.add_argument('--check',action='store_true',help='Run all installed feature checks without Ollama')
+    mode.add_argument('--undo',type=int,choices=range(1,len(bank)+1),metavar='N',help='Restore the previous generated version of N')
+    parser.add_argument('--attempts',type=int,choices=range(1,6),default=3,help='Maximum calls per task (default 3)')
     parser.add_argument('--model',metavar='NAME',help='Installed model tag from ollama list (default: detect local Qwen)')
     parser.add_argument('--context',type=int,choices=[2048,3072,4096],default=2048)
     args=parser.parse_args()
+    if args.task and (args.all or args.status or args.check or args.undo):
+        parser.error('For a single task use N --apply or N --ask.')
+    if args.apply and not args.task:
+        parser.error('Select a task number before --apply.')
+    if args.all or args.apply or args.status or args.check or args.undo:
+        from buildkit import batch
+        try:
+            if args.status or args.check:
+                ok=batch.inspect(verify=args.check)
+                if args.check and not ok:
+                    raise SystemExit(1)
+                return
+            if args.undo:
+                with batch.exclusive(ROOT):
+                    batch.rt.undo(args.undo)
+                print('Restored the previous state of task',args.undo)
+                return
+            model=select_model(installed_models(),args.model)
+            numbers=list(range(1,len(bank)+1)) if args.all else [args.task]
+            states=batch.build(bank,numbers,model,ask,args.context,args.attempts,args.apply)
+            if not batch.report(states):
+                raise SystemExit(1)
+        except KeyboardInterrupt:
+            raise SystemExit('Stopped. Run --all to resume from the last passing task.')
+        except (OSError,http.client.HTTPException,ValueError,KeyError) as exc:
+            raise SystemExit(f'{exc}\nInstalled features were kept. Re-run --all after resolving the problem.') from exc
+        return
     if not args.task:
         if args.ask:
             parser.error('Select one task number.')

@@ -80,34 +80,42 @@ Each invalid or duplicate batch rolls back. Retiring a question removes it from 
 
 The default database is `data/practice.sqlite3`. Set `PREPLANE_DB` to another path if needed. Stop the app before copying the complete data directory for backup. Keep it private. Do not commit it. The SQLite files contain account records, sessions, study history and private answer keys.
 
-## Run staged assignments with your installed Qwen model
+## Run all 24 Qwen assignments automatically
 
-The full prompt describes the current product and larger hosted platform. The small-model runner sends only one focused assignment per request to Ollama on this Ubuntu instance. It never sends your database, repository contents or account details. It does not execute the returned code.
-
-```bash
-python3 qwen.py
-python3 qwen.py 1
-ollama list
-python3 qwen.py 1 --ask
-```
-
-If `ollama list` shows `qwen3.5:2b-q4_K_M`, the runner selects it automatically. No other model is needed. It checks installed models only when you use `--ask`. To choose a specific installed model, copy its full name from the first column of `ollama list`.
+From `Mprep-Site/preplane-cbt` in Ubuntu or WSL2, use your installed `qwen3.5:2b-q4_K_M`. The app itself needs no model. Automatic generation needs a running local Ollama server. The isolated Python, SQL and JavaScript checks use two Linux runtime libraries. Install them once if missing.
 
 ```bash
-python3 qwen.py 1 --ask --model qwen3.5:2b-q4_K_M
+sudo apt-get update
+sudo apt-get install -y libseccomp2 libjavascriptcoregtk-4.1-0
 ```
 
-Selection prefers Qwen3.5 2B Q4_K_M, then Qwen3.5 2B, Qwen2.5-Coder 3B and Qwen2.5-Coder 1.5B in that order. If none match, a single remaining local Qwen model is selected automatically. Otherwise specify the model explicitly. The runner never pulls a model.
-
-If Ollama is unreachable, run `ollama serve` in a separate Ubuntu terminal unless it is already running. Use the same local server at `127.0.0.1:11434`. Run one task at a time. The default context is 2,048 tokens. For Qwen3.5 the request sets `think` to `false` to keep the generation budget focused on the answer.
-
-Read the timestamped Markdown answer in `drafts/` and its metrics JSON. The command records generation rate and elapsed time separately. If the reason is length, the reply may be incomplete. Review code before running it. For task 1 save only the reviewed Python code as `weak_topics.py` beside `check_qwen.py` and run the command below. The grader imports that module, so only use code you understand and trust.
+Run this command as your normal Ubuntu user.
 
 ```bash
-python3 check_qwen.py
+python3 qwen.py --all --model qwen3.5:2b-q4_K_M
 ```
 
-Target 11/11 on the first pass. Record failures, then ask Qwen for a minimal correction using the failing input, actual value and expected value. Track revised scores separately. Tasks 2–24 have individual contracts and test examples. They cover constrained scheduling, timeouts, conflicts, content review, class reports, offline packs and a deterministic fault model. Keep future experiments on a branch. The application does not import student-generated code.
+The runner calls Ollama at `127.0.0.1:11434` one task at a time, in order from 01 through 24. It uses a 2,048-token context by default. Keep the terminal open. A CPU-only laptop can take a while. If Ollama is unavailable, check `ollama list` and run `ollama serve` in another terminal if needed. The runner never downloads a model.
+
+1. The runner sends one task, its required interface and any retry feedback to Ollama. It leaves the student database, credentials and the rest of the repository out of the prompt.
+2. It extracts source, checks its entry point and runs task-specific examples in a separate, restricted process. A failed answer gets up to two correction attempts by default. The runner moves on after three failed attempts. A connection failure, missing worker runtime or Ctrl+C stops the run without losing installed work.
+3. A passing answer is written atomically to a fixed file under [enhancements/](enhancements/README.md). The app reads installed files at runtime. The built-in exam engine remains usable if a task fails. The runner protects unrecognized files and local edits.
+4. Restart the Python server once after pulling this update. Refresh the app to pick up new modules. Open **Tools** to run features, **Progress** to build a study plan, or the editor to preview CSV questions. See the [feature map](enhancements/README.md) for which exercises use sample data.
+5. Run the same command again to resume. It rechecks installed modules and requests only missing or failing ones. An incomplete batch exits with status 1 and lists outstanding numbers. Failing solutions never replace a passing version.
+
+| Command | Effect |
+| --- | --- |
+| `python3 qwen.py --status` | List installed, edited and pending files without contacting Ollama |
+| `python3 qwen.py --check` | Re-run all installed checks. Success requires 24 passes |
+| `python3 qwen.py --all --attempts 5` | Retry pending tasks with up to five calls each |
+| `python3 qwen.py 7 --apply` | Generate or replace one feature if it passes |
+| `python3 qwen.py --undo 7` | Restore the previous version or remove a first installation |
+| `python3 check_qwen.py` | Run the additional 11 checks for task 1 |
+| `python3 qwen.py 7` | Print a single assignment |
+| `python3 qwen.py 7 --ask` | Use the earlier Markdown-only workflow |
+
+Backups and per-attempt metrics live in the ignored `.qwen/` directory. Inspect `.qwen/run.jsonl` for model, retry, error and timing details. Generated source files are visible to Git. The local runner makes no commits or pushes on your behalf. Review the files before sharing them. The application tools are practice utilities, with isolated simulations for sensitive tasks such as access control, payments and database changes. Passing a finite set of checks does not establish production readiness.
+
 
 ## Verification
 
@@ -129,7 +137,9 @@ Python tests use temporary or in-memory databases and an ephemeral loopback port
 | `web/` | Dashboard, practice setup, test desk, review, library and progress |
 | `tests/` | Domain, HTTP, runner and JavaScript checks |
 | `MASTER_PROMPT.md` | Product, engineering, quality and future platform specifications |
-| `qwen.py` and `docs/QWEN_TASKS.md` | Local drafting and the 24 task prompts |
+| `qwen.py` and `docs/QWEN_TASKS.md` | Sequential generation, activation and the 24 task prompts |
+| `buildkit/` | Integration contracts, isolated workers, tests and installation |
+| `enhancements/` | The generated source modules and their feature map |
 | `check_qwen.py` | First challenge grader |
 
 ## Scope

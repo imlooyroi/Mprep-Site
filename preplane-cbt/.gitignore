@@ -7,3 +7,6 @@ data/
 drafts/
 .DS_Store
 *.log
+
+# Local build logs, lock and rollback copies
+.qwen/

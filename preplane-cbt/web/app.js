@@ -56,6 +56,7 @@ function title(name,detail,right=''){
 function render(html,where,top=true){
   screen=where;
   const nav=[['home','home','Dashboard'],['practice','paper','Practice'],['library','book','Library'],['progress','chart','Progress']];
+  nav.push(['tools','bolt','Tools']);
   if(state.user.admin)nav.push(['admin','gear','Editor']);
   const name=state.user.username||'Guest';
   const brand=`<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#5540d1"/><path d="M8 10q5-1 10 2 5-3 10-2v15q-5-1-10 2-5-3-10-2Z" fill="#fff"/><path d="M18 13v13" stroke="#c7bfff" stroke-width="2"/><path d="m19 15 3 3 8-9" fill="none" stroke="#5945ce" stroke-width="5"/><path d="m19 15 3 3 8-9" fill="none" stroke="#dcff87" stroke-width="3"/></svg>PrepLane`;
@@ -106,6 +107,7 @@ actions.go=async where=>{
   if(where==='practice') actions.preset(0);
   if(where==='library'||where==='admin') await actions.library(false,where==='admin');
   if(where==='progress') progress();
+  if(where==='tools')await actions.tools();
 };
 actions.account=()=>{
   const name=state.user.username;
@@ -230,7 +232,7 @@ actions.study=(id,answer)=>{
 actions.revisit=id=>$('#study-'+id).innerHTML=studyCard(searchState.items.find(x=>x.id===id));
 actions.page=step=>{searchState.page+=step;return loadLibrary(true)};
 actions.toggle=async(qid,active)=>{await api('toggle',{qid,active});state=await api('home');await loadLibrary()};
-actions.importBox=()=>show('Add questions',`<p>Paste a JSON array with 1–100 original questions. Use 0 for the first correct choice, 1 for the second, and so on.</p><label>Question batch<textarea id="batch" rows="10" spellcheck="false">[{"subject":"Mathematics","topic":"Algebra","stem":"Solve 3x + 2 = 20.","choices":["6","5","4","7"],"correct":0,"explanation":"Subtract 2 and divide by 3."}]</textarea></label>${btn('Validate and import','importNow','primary')}`);
+actions.importBox=()=>show('Add questions',`<p>Paste a JSON array with 1–100 original questions. Use 0 for the first correct choice, 1 for the second, and so on.</p><label>Question batch${state.features?.includes(13)?' · JSON or CSV with header subject,topic,stem,A,B,C,D,correct,explanation':''}<textarea id="batch" rows="10" spellcheck="false">[{"subject":"Mathematics","topic":"Algebra","stem":"Solve 3x + 2 = 20.","choices":["6","5","4","7"],"correct":0,"explanation":"Subtract 2 and divide by 3."}]</textarea></label>${state.features?.includes(13)?btn('Parse pasted CSV to JSON','previewCSV','outline'):''}${btn('Validate and import','importNow','primary')}`);
 actions.importNow=async()=>{
   const res=await api('import',{items:JSON.parse($('#batch').value)});
   modal.close();state=await api('home');await actions.library(false,true);notify(res.added+' questions imported.');
@@ -244,6 +246,8 @@ function progress(){
     `<div class="trio">${[['Papers completed',n],['Correct answers',right+' / '+total],['Overall accuracy',pct(right,total)+'%']].map(([l,v])=>`<div class="panel"><small>${l}</small><div class="score">${v}</div></div>`).join('')}</div>`+
     (n?`<div class="pair spaced"><div class="panel"><h2>Recent scores</h2><p>Up to 8 papers, latest on the right</p><div class="chart">${h.slice(0,8).reverse().map(r=>`<div style="height:${Math.max(1,pct(r.score,r.total))}%"><span>${pct(r.score,r.total)}%</span></div>`).join('')}</div></div>
       <div class="panel stack"><h2>Subjects to revisit first</h2>${Object.entries(by).sort((a,b)=>a[1].right/a[1].total-b[1].right/b[1].total).map(([s,v])=>`<div><div class="between">${btn(s+' '+icon('arrow'),'subject','link',s)}<small>${v.right}/${v.total} · ${pct(v.right,v.total)}%</small></div><div class="track"><div style="width:${pct(v.right,v.total)}%"></div></div></div>`).join('')}</div></div>`:'')+
+    (state.features?.includes(1)?`<section class="panel stack spaced"><h2>Study plan</h2><p>Uses your last twelve finished papers. Allow one minute per question.</p>
+    <div class="group"><label>Minutes<input id="study-minutes" type="number" min="1" max="30" value="10"></label>${btn('Build my plan','plan','primary')}</div><div id="plan-result" aria-live="polite"></div></section>`:'')+
     '<h2 class="section">Session history</h2>'+rows(h),'progress');
 }
 actions.csv=()=>{

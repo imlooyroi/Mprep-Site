@@ -16,9 +16,10 @@ from urllib.parse import urlsplit
 
 import engine as exam
 from engine import ROOT, Problem, require, number
+from buildkit import integration, runtime
 
 DEFAULT_DB = ROOT / 'data' / 'practice.sqlite3'
-ASSETS = {'/':'index.html','/app.js':'app.js','/style.css':'style.css','/art.svg':'art.svg','/test.js':'test.js'}
+ASSETS = {'/':'index.html','/app.js':'app.js','/style.css':'style.css','/art.svg':'art.svg','/test.js':'test.js','/features.js':'features.js'}
 MIME = {'js':'text/javascript','html':'text/html','css':'text/css','svg':'image/svg+xml'}
 
 
@@ -77,7 +78,8 @@ def overview(db, user):
     for sub,topic,n in db.execute('SELECT subject,topic,count(*) FROM questions WHERE active=1 GROUP BY subject,topic ORDER BY topic'):
         catalog[sub][topic]=n
     saved = [r[0] for r in db.execute('SELECT qid FROM saved JOIN questions ON id=qid WHERE uid=? AND active=1',(uid,))]
-    return dict(user={k:user[k] for k in ('username','admin','goal')},active=active,history=history,catalog=catalog,saved=saved)
+    return dict(user={k:user[k] for k in ('username','admin','goal')},active=active,history=history,
+                catalog=catalog,saved=saved,features=runtime.installed())
 
 
 def browse(db,uid,b,admin):
@@ -119,6 +121,19 @@ def route(db,action,b,token,now):
     exam.expire(db,uid,now)
     if action=='home':
         return overview(db,user),new_token
+    if action=='tools':
+        return dict(items=integration.catalogue()),None
+    if action in ('tool','coach','csv-preview'):
+        if action=='csv-preview':
+            require(user['admin'],'Administrator access required.',403)
+        history=integration.recent(db,uid) if action=='coach' else []
+        # End the read before invoking an isolated worker so exam writes are not blocked.
+        db.commit()
+        if action=='coach':
+            return dict(plan=integration.coach(history,b.get('minutes',10))),None
+        if action=='csv-preview':
+            return dict(items=integration.parse_csv(b.get('text'))),None
+        return dict(result=integration.tool(b.get('task'),b.get('args'))),None
     if action=='goal':
         require(number(b.get('goal'),1,100),'Choose a target from 1 to 100.')
         db.execute('UPDATE users SET goal=? WHERE id=?',(b['goal'],uid))

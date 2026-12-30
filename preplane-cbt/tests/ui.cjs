@@ -13,12 +13,21 @@ const context=vm.createContext({
   console,assert
 });
 const run=s=>vm.runInContext(s,context);
-for(const f of ['app','test'])run(fs.readFileSync(path.join(__dirname,'..','web',f+'.js'),'utf8'));
+for(const f of ['app','test','features'])run(fs.readFileSync(path.join(__dirname,'..','web',f+'.js'),'utf8'));
 run(`
 state={user:{username:'Kemi',goal:75,admin:0},catalog:{English:{Grammar:60},Biology:{Cells:40}},saved:[],history:[]};
 dashboard();
 assert(root.innerHTML.includes("Welcome, Kemi"));
 assert(root.innerHTML.includes("Set up mock"));
+state.features=[1,2,3,13,19];
+progress();
+assert(root.innerHTML.includes("Build my plan"));
+assert($("#bar").innerHTML.includes("Tools"));
+assert.equal(hasFeature(13),true);
+assert.equal(hasFeature(21),false);
+actions.importBox();
+assert(modal.innerHTML.includes('Parse pasted CSV'));
+modal.close();
 assert.equal(pct(3,4),75);
 assert.equal(timeString(7200),"02:00:00");
 assert.equal(timeString(59),"00:00:59");
