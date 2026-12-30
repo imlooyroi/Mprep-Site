@@ -80,7 +80,7 @@ Each invalid or duplicate batch rolls back. Retiring a question removes it from 
 
 The default database is `data/practice.sqlite3`. Set `PREPLANE_DB` to another path if needed. Stop the app before copying the complete data directory for backup. Keep it private. Do not commit it. The SQLite files contain account records, sessions, study history and private answer keys.
 
-## Push Qwen2.5-Coder 3B with staged assignments
+## Run staged assignments with your installed Qwen model
 
 The full prompt describes the current product and larger hosted platform. The small-model runner sends only one focused assignment per request to Ollama on this Ubuntu instance. It never sends your database, repository contents or account details. It does not execute the returned code.
 
@@ -88,17 +88,18 @@ The full prompt describes the current product and larger hosted platform. The sm
 python3 qwen.py
 python3 qwen.py 1
 ollama list
-# Download only if this model is missing.
-ollama pull qwen2.5-coder:3b
 python3 qwen.py 1 --ask
 ```
 
-If Ollama is unreachable, run `ollama serve` in a separate Ubuntu terminal unless it is already running. The runner uses `127.0.0.1:11434`. The default context is 2,048 tokens. Run one task at a time. If memory is tight, close unused processes or try the 1.5B variant after downloading it.
+If `ollama list` shows `qwen3.5:2b-q4_K_M`, the runner selects it automatically. No other model is needed. It checks installed models only when you use `--ask`. To choose a specific installed model, copy its full name from the first column of `ollama list`.
 
 ```bash
-ollama pull qwen2.5-coder:1.5b
-python3 qwen.py 1 --ask --model qwen2.5-coder:1.5b
+python3 qwen.py 1 --ask --model qwen3.5:2b-q4_K_M
 ```
+
+Selection prefers Qwen3.5 2B Q4_K_M, then Qwen3.5 2B, Qwen2.5-Coder 3B and Qwen2.5-Coder 1.5B in that order. If none match, a single remaining local Qwen model is selected automatically. Otherwise specify the model explicitly. The runner never pulls a model.
+
+If Ollama is unreachable, run `ollama serve` in a separate Ubuntu terminal unless it is already running. Use the same local server at `127.0.0.1:11434`. Run one task at a time. The default context is 2,048 tokens. For Qwen3.5 the request sets `think` to `false` to keep the generation budget focused on the answer.
 
 Read the timestamped Markdown answer in `drafts/` and its metrics JSON. The command records generation rate and elapsed time separately. If the reason is length, the reply may be incomplete. Review code before running it. For task 1 save only the reviewed Python code as `weak_topics.py` beside `check_qwen.py` and run the command below. The grader imports that module, so only use code you understand and trust.
 

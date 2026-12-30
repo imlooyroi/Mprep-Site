@@ -29,6 +29,7 @@ Use an empty row for each attempt, even when generation fails. Capture the model
 
 | Task | Model | Context | Attempt | Seconds | Tokens/s | Checks passed | Verdict |
 | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| 01 | qwen3.5:2b-q4_K_M | 2048 | 1 | | | /11 | |
 | 01 | qwen2.5-coder:3b | 2048 | 1 | | | /11 | |
 | 01 | qwen2.5-coder:1.5b | 2048 | 1 | | | /11 | |
 

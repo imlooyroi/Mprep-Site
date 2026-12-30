@@ -8,7 +8,8 @@ import re
 import time
 
 ROOT=Path(__file__).resolve().parent
-MODEL='qwen2.5-coder:3b'
+MODEL='qwen3.5:2b-q4_K_M'
+PREFERRED=(MODEL,'qwen3.5:2b','qwen2.5-coder:3b','qwen2.5-coder:1.5b')
 SYSTEM=(
     "You are building PrepLane, a Nigerian computer-based exam practice web app. "
     "Solve exactly this one task. Use Python standard library, SQLite or plain JavaScript as requested. "
@@ -23,10 +24,48 @@ def tasks():
     return re.split(r'^## (?=\d\d\. )',text,flags=re.MULTILINE)[1:]
 
 
+def installed_models():
+    """Keep the exact spelling Ollama reports, including the quantization suffix."""
+    conn=http.client.HTTPConnection('127.0.0.1',11434,timeout=10)
+    try:
+        conn.request('GET','/api/tags')
+        resp=conn.getresponse()
+        data=json.loads(resp.read())
+        if resp.status!=200:
+            raise ValueError(data.get('error','Could not list Ollama models.'))
+        names=[]
+        for entry in data['models']:
+            name=entry.get('name') or entry.get('model')
+            if (name and not entry.get('remote_host') and not entry.get('remote_model')
+                    and not name.casefold().endswith((':cloud','-cloud'))):
+                names.append(name)
+        return names
+    finally:
+        conn.close()
+
+
+def select_model(names, requested=None):
+    installed={name.casefold():name for name in names}
+    candidates=(requested,) if requested else PREFERRED
+    for name in candidates:
+        if name.casefold() in installed:
+            return installed[name.casefold()]
+    if not names:
+        raise ValueError('No local models found. Check which server your ollama list command uses.')
+    if requested:
+        raise ValueError(f'{requested} is unavailable locally. Installed models: '+', '.join(names))
+    available=[name for name in names if name.casefold().startswith('qwen')]
+    if len(available)==1:
+        return available[0]
+    raise ValueError('Choose a local model with --model NAME. Installed models: '+', '.join(names))
+
+
 def ask(task, model, context):
     request=dict(model=model,stream=False,keep_alive='2m',
                  messages=[dict(role='system',content=SYSTEM),dict(role='user',content=task.strip())],
                  options=dict(num_ctx=context,num_predict=context-640,temperature=0.15,seed=42))
+    if model.casefold().startswith('qwen3.5:'):
+        request['think']=False
     conn=http.client.HTTPConnection('127.0.0.1',11434,timeout=900)
     started=time.monotonic()
     try:
@@ -53,7 +92,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('task',nargs='?',type=int,choices=range(1,len(bank)+1))
     parser.add_argument('--ask',action='store_true',help='Send only this task to Ollama at 127.0.0.1:11434')
-    parser.add_argument('--model',choices=[MODEL,'qwen2.5-coder:1.5b'],default=MODEL)
+    parser.add_argument('--model',metavar='NAME',help='Installed model tag from ollama list (default: detect local Qwen)')
     parser.add_argument('--context',type=int,choices=[2048,3072,4096],default=2048)
     args=parser.parse_args()
     if not args.task:
@@ -65,12 +104,12 @@ def main():
     if not args.ask:
         print(SYSTEM+'\n\n'+task)
         return
-    print('Requesting a local draft from',args.model,'…',flush=True)
     try:
-        text,metrics=ask(task,args.model,args.context)
+        model=select_model(installed_models(),args.model)
+        print('Requesting a local draft from',model,'…',flush=True)
+        text,metrics=ask(task,model,args.context)
     except (OSError,http.client.HTTPException,ValueError,KeyError) as exc:
-        raise SystemExit(f'{exc}\nCheck ollama list and the Ollama server in Ubuntu. '
-                         'For low memory try --model qwen2.5-coder:1.5b.') from exc
+        raise SystemExit(f'{exc}\nCheck ollama list and the Ollama server at 127.0.0.1:11434 in Ubuntu.') from exc
     folder=ROOT/'drafts'
     folder.mkdir(exist_ok=True)
     stem=f'{args.task:02d}-'+datetime.now().strftime('%Y%m%d-%H%M%S-%f')

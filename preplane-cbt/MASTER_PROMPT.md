@@ -2,7 +2,7 @@
 
 Use this document as the project brief for an engineering agent. **The repository already contains a runnable local application.** Preserve the parts that work. When the task is to extend that application, deliver a tested change to the named module. When the task is a new build in an empty folder, follow the build order below. The future platform in Part II is a development target. See [README.md](README.md) for the shipped features.
 
-For a 3B model with a short context, work through [the focused task prompts](docs/QWEN_TASKS.md). The terminal runner can send one of them at a time. Sending this entire document in a small context would displace the code and acceptance criteria.
+For a small local model such as Qwen3.5 2B with a short context, work through [the focused task prompts](docs/QWEN_TASKS.md). The terminal runner can send one of them at a time. Sending this entire document in a small context would displace the code and acceptance criteria.
 
 ---
 
